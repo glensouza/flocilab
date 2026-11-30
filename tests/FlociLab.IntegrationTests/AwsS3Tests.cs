@@ -16,7 +16,7 @@ namespace FlociLab.IntegrationTests;
 /// </summary>
 public sealed class AwsS3Tests : IAsyncLifetime
 {
-    // The image is explicit because Testcontainers.Floci 4.16.0 would otherwise pick
+    // The image is explicit because Testcontainers.Floci 4.17.0 (read from its assembly, 2026-11-30; 4.16.0 the same) would otherwise pick
     // floci/floci:1.5.13, while the AppHost and the README's Compose stack both run :latest.
     // Tests that exercise an older build than the lab does would not be the tripwire the checklists
     // needs them to be, so they are pinned together. (The module's parameterless constructor is

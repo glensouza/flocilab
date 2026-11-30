@@ -18,7 +18,8 @@ public sealed class SsmDemo(SsmClientFactory factory) : IServiceDemo
     private const string InitialValue = "Hello from FlociLab.";
     private const string UpdatedValue = "Updated from FlociLab.";
 
-    public string Provider => CloudProvider.Aws;
+    // Qualified: AWSSDK.SimpleSystemsManagement 4.1 added its own CloudProvider type, which makes the bare name ambiguous (CS0104).
+    public string Provider => FlociLab.Core.CloudProvider.Aws;
 
     public string Slug => "ssm";
 
