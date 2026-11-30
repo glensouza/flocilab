@@ -12,7 +12,7 @@
     path-based rule in front of them, tune an attribute and tag the load balancer — then tear it
     all down. This is <code>AWSSDK.ElasticLoadBalancingV2</code> used exactly as production would use
     it, including one call that is <em>meant</em> to be refused: deleting a target group a listener
-    still forwards to. Load balancers need subnets, so the sample uses floci's default VPC ones
+    still forwards to. Load balancers need subnets, so the sample finds floci's default VPC ones with one raw EC2 query
     rather than pull in a second SDK package to look them up.
 </p>
 

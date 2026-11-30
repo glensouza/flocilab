@@ -78,6 +78,9 @@ public sealed class ElbV2Demo(ElbV2ClientFactory factory) : IServiceDemo
         bool targetGroupDeleted = false;
         bool loadBalancerDeleted = false;
 
+        // Found inside the first step that needs it, so an unreachable emulator surfaces as that step's error.
+        ElbNetwork? network = null;
+
         List<DemoStep> cleanup = [];
 
         try
@@ -94,16 +97,18 @@ public sealed class ElbV2Demo(ElbV2ClientFactory factory) : IServiceDemo
 
             yield return await RunStepAsync(
                 "CreateTargetGroup",
-                $"POST {url}/\nAction=CreateTargetGroup\nclient.CreateTargetGroupAsync(new CreateTargetGroupRequest {{ Name = \"{tgName}\", Protocol = HTTP, Port = {TargetPort}, VpcId = \"{factory.VpcId}\", TargetType = ip, HealthCheckPath = \"/health\" }})",
+                $"POST {url}/\nAction=CreateTargetGroup\nclient.CreateTargetGroupAsync(new CreateTargetGroupRequest {{ Name = \"{tgName}\", Protocol = HTTP, Port = {TargetPort}, VpcId = \"<default VPC>\", TargetType = ip, HealthCheckPath = \"/health\" }})",
                 async () =>
                 {
+                    network = await factory.FindNetworkAsync(ct).ConfigureAwait(false);
+
                     CreateTargetGroupResponse response = await client.CreateTargetGroupAsync(
                         new CreateTargetGroupRequest
                         {
                             Name = tgName,
                             Protocol = ProtocolEnum.HTTP,
                             Port = TargetPort,
-                            VpcId = factory.VpcId,
+                            VpcId = network.VpcId,
                             TargetType = TargetTypeEnum.Ip,
                             HealthCheckPath = "/health",
                         }, ct).ConfigureAwait(false);
@@ -117,7 +122,7 @@ public sealed class ElbV2Demo(ElbV2ClientFactory factory) : IServiceDemo
 
             yield return await RunStepAsync(
                 "CreateLoadBalancer",
-                $"POST {url}/\nAction=CreateLoadBalancer\nclient.CreateLoadBalancerAsync(new CreateLoadBalancerRequest {{ Name = \"{lbName}\", Type = application, Scheme = internet-facing, Subnets = [{string.Join(", ", factory.SubnetIds)}], Tags = [lab=flocilab] }})",
+                $"POST {url}/\nAction=CreateLoadBalancer\nclient.CreateLoadBalancerAsync(new CreateLoadBalancerRequest {{ Name = \"{lbName}\", Type = application, Scheme = internet-facing, Subnets = [<two default subnets>], Tags = [lab=flocilab] }})",
                 async () =>
                 {
                     CreateLoadBalancerResponse response = await client.CreateLoadBalancerAsync(
@@ -126,7 +131,7 @@ public sealed class ElbV2Demo(ElbV2ClientFactory factory) : IServiceDemo
                             Name = lbName,
                             Type = LoadBalancerTypeEnum.Application,
                             Scheme = LoadBalancerSchemeEnum.InternetFacing,
-                            Subnets = [.. factory.SubnetIds],
+                            Subnets = [.. (network ??= await factory.FindNetworkAsync(ct).ConfigureAwait(false)).SubnetIds],
                             Tags = [new Tag { Key = "lab", Value = "flocilab" }],
                         }, ct).ConfigureAwait(false);
 

@@ -216,9 +216,9 @@ public sealed class S3TablesDemo(S3TablesClientFactory factory) : IServiceDemo
 
                                 GetTableResponse found = await client.GetTableAsync(new GetTableRequest { TableBucketARN = bucketArn, Namespace = Namespace, Name = RenamedTable }, ct).ConfigureAwait(false);
 
-                                // floci builds a table's ARN from its name, so the rename moved it; AWS's ends in the table's id.
+                                // floci 2.6.0 keeps the table's id in its ARN across a rename, as AWS does (2.5.0 built it from the name).
                                 string note = factory.UseEmulator && found.TableARN.EndsWith($"/table/{RenamedTable}", StringComparison.Ordinal)
-                                    ? "\nfloci builds the ARN from the table's name, so the rename changed it; on AWS it ends in the table's id"
+                                    ? "\nthis ARN ends in the table's name, so the rename changed it; on AWS it ends in the table's id"
                                     : string.Empty;
 
                                 return $"{found.Name}\n{found.TableARN}{note}";
@@ -326,43 +326,47 @@ public sealed class S3TablesDemo(S3TablesClientFactory factory) : IServiceDemo
                     }).ConfigureAwait(false);
 
                 yield return await RunStepAsync(
-                    "TagResource — labelling the table bucket",
-                    this.Call("POST", "/tag/{arn}", "client.TagResourceAsync(new TagResourceRequest { ResourceArn = arn, Tags = new Dictionary<string, string> { [\"env\"] = \"lab\" } })"),
+                    "TagResource, ListTagsForResource, UntagResource — labelling the table bucket",
+                    this.Call("POST", "/tag/{arn}", "client.TagResourceAsync(new TagResourceRequest { ResourceArn = arn, Tags = new Dictionary<string, string> { [\"env\"] = \"lab\" } })\nclient.ListTagsForResourceAsync(...)\nclient.UntagResourceAsync(new UntagResourceRequest { ResourceArn = arn, TagKeys = [\"env\"] })"),
                     async () =>
                     {
-                        try
-                        {
-                            await client.TagResourceAsync(new TagResourceRequest { ResourceArn = bucketArn, Tags = new Dictionary<string, string> { ["env"] = "lab" } }, ct).ConfigureAwait(false);
+                        await client.TagResourceAsync(new TagResourceRequest { ResourceArn = bucketArn, Tags = new Dictionary<string, string> { ["env"] = "lab" } }, ct).ConfigureAwait(false);
 
-                            return factory.UseEmulator
-                                ? "tagged\nfloci now implements tagging: delete this step's tripwire and add ListTagsForResource and UntagResource"
-                                : "tagged";
-                        }
-                        // Not a 501: floci answers an operation it has not built with HTTP 404 and UnknownOperationException.
-                        catch (AmazonS3TablesException ex) when (IsNotImplemented(ex))
+                        ListTagsForResourceResponse tagged = await client.ListTagsForResourceAsync(new ListTagsForResourceRequest { ResourceArn = bucketArn }, ct).ConfigureAwait(false);
+
+                        if (tagged.Tags?.GetValueOrDefault("env") != "lab")
                         {
-                            return $"HTTP {(int)ex.StatusCode} {ex.ErrorCode}: {ex.Message}\nreal S3 Tables tags a table bucket and a table; floci has not built tagging";
+                            throw new InvalidOperationException("TagResource was accepted but ListTagsForResource does not return env=lab.");
                         }
+
+                        await client.UntagResourceAsync(new UntagResourceRequest { ResourceArn = bucketArn, TagKeys = ["env"] }, ct).ConfigureAwait(false);
+
+                        ListTagsForResourceResponse untagged = await client.ListTagsForResourceAsync(new ListTagsForResourceRequest { ResourceArn = bucketArn }, ct).ConfigureAwait(false);
+
+                        return $"env=lab read back, then removed: {untagged.Tags?.Count ?? 0} tag(s) left";
                     }).ConfigureAwait(false);
 
                 yield return await RunStepAsync(
-                    "GetTableBucketEncryption — the bucket's encryption",
-                    this.Call("GET", "/buckets/{arn}/encryption", "client.GetTableBucketEncryptionAsync(new GetTableBucketEncryptionRequest { TableBucketARN = arn })"),
+                    "GetTableBucketEncryption, PutTableBucketEncryption — the bucket's encryption",
+                    this.Call("GET", "/buckets/{arn}/encryption", "client.GetTableBucketEncryptionAsync(new GetTableBucketEncryptionRequest { TableBucketARN = arn })\nclient.PutTableBucketEncryptionAsync(new PutTableBucketEncryptionRequest { TableBucketARN = arn, EncryptionConfiguration = ... })"),
                     async () =>
                     {
+                        GetTableBucketEncryptionResponse response = await client.GetTableBucketEncryptionAsync(new GetTableBucketEncryptionRequest { TableBucketARN = bucketArn }, ct).ConfigureAwait(false);
+
+                        string algorithm = response.EncryptionConfiguration?.SseAlgorithm?.Value ?? "(none)";
+
                         try
                         {
-                            GetTableBucketEncryptionResponse response = await client.GetTableBucketEncryptionAsync(new GetTableBucketEncryptionRequest { TableBucketARN = bucketArn }, ct).ConfigureAwait(false);
-
-                            string algorithm = response.EncryptionConfiguration?.SseAlgorithm?.Value ?? "(none)";
+                            await client.PutTableBucketEncryptionAsync(
+                                new PutTableBucketEncryptionRequest { TableBucketARN = bucketArn, EncryptionConfiguration = new EncryptionConfiguration { SseAlgorithm = SSEAlgorithm.AES256 } }, ct).ConfigureAwait(false);
 
                             return factory.UseEmulator
-                                ? $"{algorithm}\nfloci now implements bucket encryption: delete this step's tripwire and add Put and DeleteTableBucketEncryption"
-                                : algorithm;
+                                ? $"{algorithm}, then put\nfloci now implements PutTableBucketEncryption: delete this step's tripwire and add DeleteTableBucketEncryption"
+                                : $"{algorithm}, then put";
                         }
                         catch (AmazonS3TablesException ex) when (IsNotImplemented(ex))
                         {
-                            return $"HTTP {(int)ex.StatusCode} {ex.ErrorCode}: {ex.Message}\nreal S3 Tables encrypts every table bucket (AES256 unless a KMS key is set); floci has not built the encryption operations";
+                            return $"{algorithm}\nPutTableBucketEncryption: HTTP {(int)ex.StatusCode} {ex.ErrorCode}\nreal S3 Tables lets you set a KMS key; floci 2.6.0 reads the default and has not built Put or Delete";
                         }
                     }).ConfigureAwait(false);
             }
@@ -413,8 +417,10 @@ public sealed class S3TablesDemo(S3TablesClientFactory factory) : IServiceDemo
         return ProbeResult.Error(Describe(ex), elapsed);
     }
 
+    // floci answers an unbuilt operation with 404 UnknownOperationException, or with 405 when the route
+    // exists for another verb (PutTableBucketEncryption, 2.6.0).
     private static bool IsNotImplemented(AmazonServiceException ex)
-        => ex.StatusCode == HttpStatusCode.NotImplemented || ex.ErrorCode == "UnknownOperationException";
+        => ex.StatusCode is HttpStatusCode.NotImplemented or HttpStatusCode.MethodNotAllowed || ex.ErrorCode == "UnknownOperationException";
 
     /// <summary>The account root inside <c>arn:aws:s3tables:region:account:bucket/name</c>, as an IAM principal.</summary>
     private static string AccountRoot(string? arn)

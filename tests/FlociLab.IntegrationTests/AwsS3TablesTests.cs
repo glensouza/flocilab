@@ -80,9 +80,10 @@ public sealed class AwsS3TablesTests : IAsyncLifetime
                 Assert.Equal("RenameTable — orders to orders_v2", s.Title);
                 Assert.StartsWith("orders_v2\n", s.Response);
 
-                // floci puts the table's name in its ARN, so a rename changes it, and the page says so.
-                Assert.Contains("/table/orders_v2\n", s.Response);
-                Assert.EndsWith("on AWS it ends in the table's id", s.Response);
+                // floci 2.6.0 keeps the table's id in its ARN across a rename, as AWS does; 2.5.0
+                // built it from the name, so the ARN used to end in /table/orders_v2.
+                Assert.DoesNotContain("/table/orders_v2", s.Response);
+                Assert.Contains("/table/", s.Response);
             },
             s =>
             {
@@ -107,18 +108,17 @@ public sealed class AwsS3TablesTests : IAsyncLifetime
             },
             s =>
             {
-                Assert.Equal("TagResource — labelling the table bucket", s.Title);
+                Assert.Equal("TagResource, ListTagsForResource, UntagResource — labelling the table bucket", s.Title);
 
-                // Tripwire: floci answers HTTP 404 UnknownOperationException. When this starts
-                // failing, tagging landed.
-                Assert.StartsWith("HTTP 404 UnknownOperationException", s.Response);
+                // Fixed upstream in floci 2.6.0: tagging works end to end (it was HTTP 404 UnknownOperationException).
+                Assert.Equal("env=lab read back, then removed: 0 tag(s) left", s.Response);
             },
             s =>
             {
-                Assert.Equal("GetTableBucketEncryption — the bucket's encryption", s.Title);
+                Assert.Equal("GetTableBucketEncryption, PutTableBucketEncryption — the bucket's encryption", s.Title);
 
-                // Tripwire: the same for the encryption operations.
-                Assert.StartsWith("HTTP 404 UnknownOperationException", s.Response);
+                // floci 2.6.0 built the read (AES256) but not Put or Delete, which answer HTTP 405. Tripwire for Put.
+                Assert.StartsWith("AES256\nPutTableBucketEncryption: HTTP 405", s.Response);
             },
             s =>
             {

@@ -74,15 +74,15 @@ public sealed class AwsAutoScalingTests : IAsyncLifetime
             {
                 Assert.Equal("CreateAutoScalingGroup — a launch configuration that does not exist", s.Title);
 
-                // Tripwire: floci does not look the launch configuration up; real Auto Scaling answers ValidationError.
-                Assert.StartsWith("accepted", s.Response);
+                // Fixed upstream in floci 2.6.0: it now looks the launch configuration up, as real Auto Scaling does.
+                Assert.StartsWith("ValidationError: Launch configuration 'no-such-launch-configuration' not found", s.Response);
             },
             s =>
             {
                 Assert.Equal("DeleteLaunchConfiguration — while a group still uses it", s.Title);
 
-                // Tripwire: floci deletes it; real Auto Scaling answers ResourceInUse.
-                Assert.StartsWith("accepted", s.Response);
+                // Fixed upstream in floci 2.6.0: it now refuses, as real Auto Scaling does.
+                Assert.StartsWith("ResourceInUseException:", s.Response);
             },
             s => Assert.Equal("Delete everything — cleanup", s.Title));
 

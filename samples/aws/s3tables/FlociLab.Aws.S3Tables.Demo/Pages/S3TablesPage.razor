@@ -11,7 +11,7 @@
     Create a table bucket, a namespace and an Apache Iceberg table with a two-column schema, read
     the table back, read its metadata location and move it (on floci only), rename it, set a
     maintenance rule and a bucket policy. It then tries a duplicate table, a table in a namespace
-    that does not exist, and the two things floci has not built, tagging and bucket encryption, and
+    that does not exist, tagging, and the bucket's encryption (floci reads it but cannot set it), and
     deletes everything. Each step shows what the target actually answered. This is
     <code>AWSSDK.S3Tables</code> used exactly as production would use it.
 </p>

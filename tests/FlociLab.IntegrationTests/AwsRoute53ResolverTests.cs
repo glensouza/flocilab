@@ -207,12 +207,13 @@ public sealed class AwsRoute53ResolverTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// Tripwire (plan §14). Real Route 53 Resolver refuses to delete a rule that a VPC is still
-    /// associated with (<c>ResourceInUseException</c>); floci 2.1.0 deletes it and leaves the
-    /// association behind. When this starts failing, the sample can show the refusal as a step.
+    /// Fixed upstream in floci 2.6.0 (plan §14). Real Route 53 Resolver refuses to delete a rule that
+    /// a VPC is still associated with (<c>ResourceInUseException</c>); floci 2.1.0 deleted it and
+    /// left the association behind. It now refuses, and this test guards the regression. The sample
+    /// could show the refusal as a step.
     /// </summary>
     [Fact]
-    public async Task Tripwire_Rule_Delete_While_Associated_Succeeds_On_Floci()
+    public async Task Rule_Delete_While_Associated_Is_Refused_By_Floci()
     {
         using IAmazonRoute53Resolver client = this.factory.Create();
         CancellationToken ct = TestContext.Current.CancellationToken;
@@ -225,13 +226,13 @@ public sealed class AwsRoute53ResolverTests : IAsyncLifetime
 
         try
         {
-            DeleteResolverRuleResponse deleted = await client.DeleteResolverRuleAsync(new DeleteResolverRuleRequest { ResolverRuleId = rule.ResolverRule.Id }, ct);
-
-            Assert.Equal(ResolverRuleStatus.DELETING, deleted.ResolverRule.Status);
+            await Assert.ThrowsAsync<ResourceInUseException>(
+                () => client.DeleteResolverRuleAsync(new DeleteResolverRuleRequest { ResolverRuleId = rule.ResolverRule.Id }, ct));
         }
         finally
         {
             await client.DisassociateResolverRuleAsync(new DisassociateResolverRuleRequest { ResolverRuleId = rule.ResolverRule.Id, VPCId = vpcId }, CancellationToken.None);
+            await client.DeleteResolverRuleAsync(new DeleteResolverRuleRequest { ResolverRuleId = rule.ResolverRule.Id }, CancellationToken.None);
         }
     }
 

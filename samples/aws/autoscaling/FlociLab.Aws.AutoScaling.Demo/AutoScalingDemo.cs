@@ -336,7 +336,7 @@ public sealed class AutoScalingDemo(AutoScalingClientFactory factory) : IService
                             await client.CreateAutoScalingGroupAsync(
                                 new CreateAutoScalingGroupRequest { AutoScalingGroupName = oddLaunch, LaunchConfigurationName = "no-such-launch-configuration", MinSize = 0, MaxSize = 2, AvailabilityZones = [zone] }, ct).ConfigureAwait(false);
 
-                            return "accepted\nreal Auto Scaling refuses a launch configuration it cannot find with ValidationError; floci does not check";
+                            return "accepted\nreal Auto Scaling refuses a launch configuration it cannot find with ValidationError; this emulator does not check";
                         }
                         // What real Auto Scaling answers: the expected outcome, shown as a successful step.
                         catch (AmazonAutoScalingException ex) when (ex.ErrorCode == "ValidationError")
@@ -354,7 +354,7 @@ public sealed class AutoScalingDemo(AutoScalingClientFactory factory) : IService
                         {
                             await client.DeleteLaunchConfigurationAsync(new DeleteLaunchConfigurationRequest { LaunchConfigurationName = launchConfig }, ct).ConfigureAwait(false);
 
-                            return "accepted\nreal Auto Scaling refuses with ResourceInUse while a group uses the launch configuration; floci deletes it and the group is left pointing at nothing";
+                            return "accepted\nreal Auto Scaling refuses with ResourceInUse while a group uses the launch configuration; this emulator deletes it and the group is left pointing at nothing";
                         }
                         // What real Auto Scaling answers: the expected outcome, shown as a successful step.
                         catch (ResourceInUseException ex)
