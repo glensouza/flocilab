@@ -88,7 +88,7 @@ public sealed class StorageClientFactory(GcpEndpoints endpoints) : IDisposable
             // The risk register's headline worry — that Google.Cloud.Storage.V1 would ignore a
             // custom BaseUri and there would be no way to reach the emulator short of hand-rolling
             // an HttpClient over the JSON API. It does not: verified end to end on 4.15.0 against
-            // floci-gcp 0.7.0, and again on 5.0.0 against 0.10.0 (2026-10-08): create, upload,
+            // floci-gcp 0.7.0, and again on 5.0.0 against 0.10.0 (2026-10-08), and on 5.1.0 against 0.14.0 (2026-12-07, the whole storage test class green): create, upload,
             // list, download and delete all land. The fallback in §14 is not needed and that row
             // can close.
             //

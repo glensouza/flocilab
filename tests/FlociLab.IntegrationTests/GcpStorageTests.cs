@@ -243,7 +243,7 @@ public sealed class GcpStorageTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// Plan §7 says this client ignores STORAGE_EMULATOR_HOST. On Google.Cloud.Storage.V1 5.0.0
+    /// Plan §7 says this client ignores STORAGE_EMULATOR_HOST. On Google.Cloud.Storage.V1 5.0.0 (and on 5.1.0, 2026-12-07: this test passes there)
     /// it does not: StorageClientBuilder carries an EmulatorDetection property, and EmulatorOnly
     /// plus that variable reaches floci-gcp. The sample deliberately uses BaseUri instead — a web
     /// app binding its endpoint from configuration should not depend on a process-wide environment
